@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Agent Chat</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    
+    #root {
+      width: 100%;
+      max-width: 800px;
+      height: 90vh;
+      padding: 20px;
+    }
+    
+    .chat-container {
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    
+    .chat-header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: bold;
+    }
+    
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    
+    .message {
+      margin-bottom: 15px;
+      display: flex;
+      animation: slideIn 0.3s ease;
+    }
+    
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .message.user {
+      justify-content: flex-end;
+    }
+    
+    .message-content {
+      max-width: 70%;
+      padding: 12px 16px;
+      border-radius: 18px;
+      word-wrap: break-word;
+    }
+    
+    .message.user .message-content {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border-bottom-right-radius: 4px;
+    }
+    
+    .message.agent .message-content {
+      background: white;
+      color: #333;
+      border-bottom-left-radius: 4px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    
+    .message-label {
+      font-size: 11px;
+      margin-bottom: 4px;
+      opacity: 0.7;
+      font-weight: bold;
+    }
+    
+    .execution-output {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f0f0f0;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #333;
+    }
+    
+    .success {
+      border-left: 3px solid #4caf50;
+    }
+    
+    .error {
+      border-left: 3px solid #f44336;
+    }
+    
+    .chat-input-container {
+      padding: 20px;
+      background: white;
+      border-top: 1px solid #e0e0e0;
+    }
+    
+    .chat-input-form {
+      display: flex;
+      gap: 10px;
+    }
+    
+    .chat-input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 25px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+    
+    .chat-input:focus {
+      border-color: #667eea;
+    }
+    
+    .send-button {
+      padding: 12px 30px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 25px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    
+    .send-button:hover {
+      transform: scale(1.05);
+    }
+    
+    .send-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: scale(1);
+    }
+    
+    .loading {
+      display: flex;
+      gap: 5px;
+      padding: 10px;
+    }
+    
+    .loading-dot {
+      width: 8px;
+      height: 8px;
+      background: #667eea;
+      border-radius: 50%;
+      animation: bounce 1.4s infinite ease-in-out both;
+    }
+    
+    .loading-dot:nth-child(1) { animation-delay: -0.32s; }
+    .loading-dot:nth-child(2) { animation-delay: -0.16s; }
+    
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0); }
+      40% { transform: scale(1); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function ChatApp() {
+      const [messages, setMessages] = useState([]);
+      const [input, setInput] = useState('');
+      const [loading, setLoading] = useState(false);
+      const messagesEndRef = useRef(null);
+
+      const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      };
+
+      useEffect(() => {
+        scrollToBottom();
+      }, [messages]);
+
+      const sendMessage = async (e) => {
+        e.preventDefault();
+        if (!input.trim() || loading) return;
+
+        const userMessage = {
+          type: 'user',
+          content: input,
+          timestamp: new Date()
+        };
+
+        setMessages(prev => [...prev, userMessage]);
+        setInput('');
+        setLoading(true);
+
+        try {
+          const response = await fetch('http://localhost:3001/agent', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ query: input }),
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            const agentMessage = {
+              type: 'agent',
+              content: data.result.response_to_user || data.result.reasoning,
+              execution: data.result.execution_output,
+              executionSuccess: data.result.execution_success,
+              toolCall: data.result.tool_call,
+              timestamp: new Date()
+            };
+            setMessages(prev => [...prev, agentMessage]);
+          } else {
+            setMessages(prev => [...prev, {
+              type: 'agent',
+              content: 'Error: ' + data.error,
+              timestamp: new Date()
+            }]);
+          }
+        } catch (error) {
+          setMessages(prev => [...prev, {
+            type: 'agent',
+            content: 'Error: ' + error.message,
+            timestamp: new Date()
+          }]);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="chat-container">
+          <div className="chat-header">
+            🤖 AI Agent Assistant
+          </div>
+          
+          <div className="chat-messages">
+            {messages.length === 0 && (
+              <div style={{textAlign: 'center', color: '#999', marginTop: '50px'}}>
+                <h3>Welcome! 👋</h3>
+                <p>Ask me to control your laptop!</p>
+                <p style={{fontSize: '12px', marginTop: '10px'}}>
+                  Try: "List all files" or "Create a folder called demo"
+                </p>
+              </div>
+            )}
+            
+            {messages.map((msg, idx) => (
+              <div key={idx} className={`message ${msg.type}`}>
+                <div style={{flexDirection: 'column', display: 'flex', alignItems: msg.type === 'user' ? 'flex-end' : 'flex-start'}}>
+                  <div className="message-label">
+                    {msg.type === 'user' ? 'You' : '🤖 Agent'}
+                  </div>
+                  <div className="message-content">
+                    {msg.content}
+                    
+                    {msg.execution && (
+                      <div className={`execution-output ${msg.executionSuccess ? 'success' : 'error'}`}>
+                        <strong>{msg.executionSuccess ? '✓ Executed:' : '✗ Error:'}</strong>
+                        <div>{msg.execution}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+            
+            {loading && (
+              <div className="message agent">
+                <div className="message-content">
+                  <div className="loading">
+                    <div className="loading-dot"></div>
+                    <div className="loading-dot"></div>
+                    <div className="loading-dot"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            <div ref={messagesEndRef} />
+          </div>
+          
+          <div className="chat-input-container">
+            <form className="chat-input-form" onSubmit={sendMessage}>
+              <input
+                type="text"
+                className="chat-input"
+                placeholder="Type your command here... (e.g., 'Create a folder called test')"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={loading}
+              />
+              <button 
+                type="submit" 
+                className="send-button"
+                disabled={loading || !input.trim()}
+              >
+                Send
+              </button>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<ChatApp />, document.getElementById('root'));
+  </script>
+</body>
+</html>
